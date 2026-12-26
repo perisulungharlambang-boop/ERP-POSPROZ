@@ -1,0 +1,6 @@
+{
+  "name": "PosProz Distributor",
+  "description": "Operational distribution ERP for credit and cash sales, delivery orders, receivables, invoice exchanges, market deductions, purchasing, returns, and automated general ledger.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
