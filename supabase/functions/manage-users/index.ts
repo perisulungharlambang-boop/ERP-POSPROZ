@@ -40,6 +40,7 @@ interface ManageRequest {
   role?: unknown;
   branch_id?: unknown;
   user_id?: unknown;
+  is_active?: unknown;
 }
 
 function respond(body: Record<string, unknown>, status = 200): Response {
@@ -293,6 +294,85 @@ Deno.serve(async (request: Request) => {
       }, 409);
     }
     return respond({ user_id: userId });
+  }
+
+  if (body.action === 'set_active') {
+    const userId = typeof body.user_id === 'string' ? body.user_id : '';
+    if (!isUuid(userId)) {
+      return respond({ error: 'ID pengguna tidak valid.' }, 400);
+    }
+    if (typeof body.is_active !== 'boolean') {
+      return respond({ error: 'Status aktif harus berupa boolean.' }, 400);
+    }
+
+    const { data: target, error: targetError } = await adminClient
+      .from('profiles')
+      .select('role, is_active')
+      .eq('id', userId)
+      .maybeSingle();
+    if (targetError) {
+      return respond({ error: `Gagal memeriksa pengguna: ${targetError.message}` }, 500);
+    }
+    if (!target) return respond({ error: 'Profil pengguna tidak ditemukan.' }, 404);
+    if (target.role === 'owner') {
+      return respond({ error: 'Akun Owner dikelola langsung melalui Supabase.' }, 409);
+    }
+
+    if (body.is_active === target.is_active) {
+      return respond({ user_id: userId, is_active: target.is_active });
+    }
+
+    if (body.is_active) {
+      const { error: authError } = await adminClient.auth.admin.updateUserById(userId, {
+        ban_duration: 'none',
+      });
+      if (authError) {
+        return respond({ error: `Gagal mengaktifkan login akun: ${authError.message}` }, 500);
+      }
+
+      const { error: profileUpdateError } = await adminClient
+        .from('profiles')
+        .update({ is_active: true })
+        .eq('id', userId);
+      if (profileUpdateError) {
+        const { error: rollbackError } = await adminClient.auth.admin.updateUserById(
+          userId,
+          { ban_duration: '876000h' },
+        );
+        const rollbackDetail = rollbackError
+          ? ` Login juga gagal diblokir kembali: ${rollbackError.message}`
+          : '';
+        return respond({
+          error: `Login sudah dibuka tetapi profil gagal diaktifkan: ${profileUpdateError.message}.${rollbackDetail}`,
+        }, 500);
+      }
+    } else {
+      const { error: profileUpdateError } = await adminClient
+        .from('profiles')
+        .update({ is_active: false })
+        .eq('id', userId);
+      if (profileUpdateError) {
+        return respond({ error: `Gagal menonaktifkan profil: ${profileUpdateError.message}` }, 500);
+      }
+
+      const { error: authError } = await adminClient.auth.admin.updateUserById(userId, {
+        ban_duration: '876000h',
+      });
+      if (authError) {
+        const { error: rollbackError } = await adminClient
+          .from('profiles')
+          .update({ is_active: true })
+          .eq('id', userId);
+        const rollbackDetail = rollbackError
+          ? ` Status profil juga gagal dipulihkan: ${rollbackError.message}`
+          : '';
+        return respond({
+          error: `Profil sudah dinonaktifkan tetapi login gagal diblokir: ${authError.message}.${rollbackDetail}`,
+        }, 500);
+      }
+    }
+
+    return respond({ user_id: userId, is_active: body.is_active });
   }
 
   return respond({ error: 'Aksi pengelolaan pengguna tidak dikenal.' }, 400);

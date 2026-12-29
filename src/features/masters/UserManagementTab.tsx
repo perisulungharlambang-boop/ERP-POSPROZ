@@ -5,6 +5,7 @@ import {
   deleteManagedUser,
   fetchManagedUsers,
   inviteManagedUser,
+  setManagedUserActive,
   updateManagedUser,
   type ManagedUser,
 } from '@/src/features/masters/users-api';
@@ -37,6 +38,8 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
+  const [accessTarget, setAccessTarget] = useState<ManagedUser | null>(null);
+  const [changingAccessUserId, setChangingAccessUserId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'error' | 'success';
     message: string;
@@ -133,6 +136,28 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
       setFeedback({ type: 'error', message: extractPgError(error) });
     } finally {
       setDeletingUserId(null);
+    }
+  }
+
+  async function handleAccessChange() {
+    if (!accessTarget || changingAccessUserId) return;
+    const shouldActivate = !accessTarget.is_active;
+    setFeedback(null);
+    setChangingAccessUserId(accessTarget.id);
+    try {
+      await setManagedUserActive(accessTarget.id, shouldActivate);
+      setFeedback({
+        type: 'success',
+        message: shouldActivate
+          ? `Akun ${accessTarget.email ?? accessTarget.full_name} berhasil diaktifkan.`
+          : `Akun ${accessTarget.email ?? accessTarget.full_name} dinonaktifkan; profil dan riwayat tetap disimpan.`,
+      });
+      setAccessTarget(null);
+      await loadUsers();
+    } catch (error) {
+      setFeedback({ type: 'error', message: extractPgError(error) });
+    } finally {
+      setChangingAccessUserId(null);
     }
   }
 
@@ -313,7 +338,12 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
                         <div className="flex items-center justify-end gap-2">
                           <button
                             type="button"
-                            disabled={!changed || savingUserId !== null || deletingUserId !== null}
+                            disabled={
+                              !changed ||
+                              savingUserId !== null ||
+                              deletingUserId !== null ||
+                              changingAccessUserId !== null
+                            }
                             onClick={() => void handleSave(user)}
                             className="h-8 rounded-md bg-teal-700 px-2.5 text-xs font-medium text-white disabled:bg-slate-300"
                           >
@@ -324,14 +354,32 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
                               Owner dikelola di Supabase
                             </span>
                           ) : (
-                            <button
-                              type="button"
-                              disabled={savingUserId !== null || deletingUserId !== null}
-                              onClick={() => setDeleteTarget(user)}
-                              className="h-8 rounded-md border border-red-200 px-2.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                            >
-                              Hapus
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={
+                                  savingUserId !== null ||
+                                  deletingUserId !== null ||
+                                  changingAccessUserId !== null
+                                }
+                                onClick={() => setAccessTarget(user)}
+                                className="h-8 rounded-md border border-slate-300 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                              >
+                                {user.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  savingUserId !== null ||
+                                  deletingUserId !== null ||
+                                  changingAccessUserId !== null
+                                }
+                                onClick={() => setDeleteTarget(user)}
+                                className="h-8 rounded-md border border-red-200 px-2.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                              >
+                                Hapus
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -363,9 +411,9 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
               dihapus dari Supabase Auth dan profilnya. Tindakan ini tidak dapat dibatalkan.
             </p>
             <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">
-              Jika profil terhubung ke riwayat audit atau transaksi, Supabase dapat menolak
-              penghapusan untuk menjaga riwayat tersebut. Akun Owner hanya dapat dihapus
-              dari Supabase.
+              Jika profil terhubung ke riwayat audit atau transaksi, Supabase akan menolak
+              penghapusan. Gunakan Nonaktifkan untuk memblokir login sambil mempertahankan
+              riwayat. Akun Owner hanya dapat dihapus dari Supabase.
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -383,6 +431,55 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
                 className="h-9 rounded-lg bg-red-700 px-4 text-xs font-medium text-white hover:bg-red-800 disabled:bg-slate-300"
               >
                 {deletingUserId ? 'Menghapus...' : 'Hapus permanen'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {accessTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="presentation"
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="change-user-access-title"
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
+            <h2 id="change-user-access-title" className="text-base font-semibold text-slate-900">
+              {accessTarget.is_active ? 'Nonaktifkan akun?' : 'Aktifkan akun?'}
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              {accessTarget.is_active
+                ? `Akun ${accessTarget.email ?? accessTarget.full_name} tidak dapat login lagi. Profil dan riwayat audit tetap disimpan.`
+                : `Akun ${accessTarget.email ?? accessTarget.full_name} dapat login kembali dengan role dan cabang saat ini.`}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={changingAccessUserId !== null}
+                onClick={() => setAccessTarget(null)}
+                className="h-9 rounded-lg border border-slate-300 px-4 text-xs font-medium text-slate-700 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={changingAccessUserId !== null}
+                onClick={() => void handleAccessChange()}
+                className={`h-9 rounded-lg px-4 text-xs font-medium text-white disabled:bg-slate-300 ${
+                  accessTarget.is_active
+                    ? 'bg-amber-700 hover:bg-amber-800'
+                    : 'bg-teal-700 hover:bg-teal-800'
+                }`}
+              >
+                {changingAccessUserId
+                  ? 'Menyimpan...'
+                  : accessTarget.is_active
+                    ? 'Nonaktifkan akun'
+                    : 'Aktifkan akun'}
               </button>
             </div>
           </section>

@@ -80,3 +80,14 @@ export async function deleteManagedUser(userId: string): Promise<void> {
   await invokeManageUsers({ action: 'delete', user_id: userId });
 }
 
+export async function setManagedUserActive(
+  userId: string,
+  isActive: boolean,
+): Promise<void> {
+  await invokeManageUsers({
+    action: 'set_active',
+    user_id: userId,
+    is_active: isActive,
+  });
+}
+
