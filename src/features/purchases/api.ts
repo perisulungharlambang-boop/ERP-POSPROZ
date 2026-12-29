@@ -1,5 +1,5 @@
 import { getSupabase } from '@/src/lib/supabase';
-import type { PurchaseInvoice } from '@/src/types/database';
+import type { PurchaseInvoice, PurchaseInvoiceItem } from '@/src/types/database';
 import {
   postPurchaseInvoiceSchema,
   type PostPurchaseInvoicePayload,
@@ -19,6 +19,18 @@ export async function fetchPurchaseInvoices(): Promise<PurchaseInvoice[]> {
     .limit(150);
   if (error) throw error;
   return (data ?? []) as PurchaseInvoice[];
+}
+
+export async function fetchPurchaseInvoiceItems(
+  invoiceId: string,
+): Promise<PurchaseInvoiceItem[]> {
+  const supabase = getSupabase();
+  const { data, error } = await supabase
+    .from('purchase_invoice_items')
+    .select('*')
+    .eq('purchase_invoice_id', invoiceId);
+  if (error) throw error;
+  return (data ?? []) as PurchaseInvoiceItem[];
 }
 
 export async function submitPurchaseInvoice(

@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Printer, RefreshCw } from 'lucide-react';
 import {
+  fetchPurchaseInvoiceItems,
   fetchPurchaseInvoices,
   submitPurchaseInvoice,
 } from '@/src/features/purchases/api';
 import type { ReferenceData } from '@/src/features/shared/api';
-import type { PurchaseInvoice } from '@/src/types/database';
+import type { PurchaseInvoice, PurchaseInvoiceItem } from '@/src/types/database';
 import { PageHeader } from '@/src/features/shared/components/PageHeader';
 import { DocNumberField } from '@/src/features/shared/components/DocNumberField';
 import { FeedbackBanner } from '@/src/features/shared/components/FeedbackBanner';
@@ -19,6 +20,7 @@ import {
   extractPgError,
   formatDate,
   formatIDR,
+  formatQty,
   isDuplicateDocError,
   purchaseRemaining,
   todayISO,
@@ -44,9 +46,14 @@ export function PurchasesView({
   const [note, setNote] = useState('');
   const [items, setItems] = useState<EditableLineItem[]>([createEmptyLineItem()]);
   const [list, setList] = useState<PurchaseInvoice[]>([]);
+  const [printDocument, setPrintDocument] = useState<{
+    invoice: PurchaseInvoice;
+    items: PurchaseInvoiceItem[];
+  } | null>(null);
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [printingInvoiceId, setPrintingInvoiceId] = useState<string | null>(null);
   const [duplicateAlert, setDuplicateAlert] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'error' | 'success';
@@ -57,6 +64,17 @@ export function PurchasesView({
     (w) => w.branch_id === branchId && w.is_active,
   );
   const supplierMap = new Map(refs.suppliers.map((s) => [s.id, s.name]));
+  const supplierById = new Map(refs.suppliers.map((supplier) => [supplier.id, supplier]));
+  const branchById = new Map(refs.branches.map((branch) => [branch.id, branch]));
+  const productById = new Map(refs.products.map((product) => [product.id, product]));
+
+  useEffect(() => {
+    if (!printDocument) return;
+    const clearPrintDocument = () => setPrintDocument(null);
+    window.addEventListener('afterprint', clearPrintDocument);
+    window.print();
+    return () => window.removeEventListener('afterprint', clearPrintDocument);
+  }, [printDocument]);
 
   useEffect(() => {
     if (!warehouseId || !branchWarehouses.some((w) => w.id === warehouseId)) {
@@ -130,6 +148,23 @@ export function PurchasesView({
       }
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handlePrint(invoice: PurchaseInvoice) {
+    if (printingInvoiceId) return;
+    setFeedback(null);
+    setPrintingInvoiceId(invoice.id);
+    try {
+      const invoiceItems = await fetchPurchaseInvoiceItems(invoice.id);
+      if (invoiceItems.length === 0) {
+        throw new Error(`Detail barang untuk faktur ${invoice.invoice_number} tidak ditemukan.`);
+      }
+      setPrintDocument({ invoice, items: invoiceItems });
+    } catch (err) {
+      setFeedback({ type: 'error', message: extractPgError(err) });
+    } finally {
+      setPrintingInvoiceId(null);
     }
   }
 
@@ -275,12 +310,13 @@ export function PurchasesView({
                 <th className="py-2.5 px-4 text-right">Total</th>
                 <th className="py-2.5 px-4 text-right">Terbayar</th>
                 <th className="py-2.5 px-4 text-right">Sisa Hutang</th>
+                <th className="py-2.5 px-4 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {list.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-sm text-slate-500">
                     Belum ada faktur pembelian tercatat.
                   </td>
                 </tr>
@@ -293,6 +329,17 @@ export function PurchasesView({
                     <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums">{formatIDR(inv.total_amount)}</td>
                     <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums text-slate-600">{formatIDR(inv.paid_amount)}</td>
                     <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums font-medium">{formatIDR(purchaseRemaining(inv))}</td>
+                    <td className="py-2.5 px-4 text-right">
+                      <button
+                        type="button"
+                        disabled={printingInvoiceId !== null}
+                        onClick={() => void handlePrint(inv)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline disabled:opacity-50"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        {printingInvoiceId === inv.id ? 'Menyiapkan...' : 'Cetak bon'}
+                      </button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -300,6 +347,109 @@ export function PurchasesView({
           </table>
         </div>
       </div>
+
+      {printDocument && (() => {
+        const { invoice, items: invoiceItems } = printDocument;
+        const supplier = supplierById.get(invoice.supplier_id);
+        const branch = branchById.get(invoice.branch_id);
+        const companyName = refs.settings?.company_name ?? branch?.name ?? 'Penerima';
+        const discountTotal = invoiceItems.reduce(
+          (sum, item) => sum + Number(item.discount_amount),
+          0,
+        );
+        return (
+          <div id="purchase-print-root" aria-hidden="true">
+            <article className="purchase-print-sheet">
+              <header className="purchase-print-header">
+                <section>
+                  <h1>{supplier?.name ?? 'Supplier'}</h1>
+                  {supplier?.address && <p>{supplier.address}</p>}
+                  <p>{[supplier?.city, supplier?.phone].filter(Boolean).join(' · ') || '-'}</p>
+                </section>
+                <section className="purchase-print-recipient">
+                  <p>{companyName}</p>
+                  <p>{branch?.address ?? '-'}</p>
+                  <p>{[branch?.city, branch?.phone].filter(Boolean).join(' · ') || '-'}</p>
+                </section>
+              </header>
+
+              <div className="purchase-print-meta">
+                <div>
+                  <p>Jatuh Tempo: {formatDate(invoice.due_date)}</p>
+                  <p>Faktur Pembelian: {invoice.invoice_number}</p>
+                </div>
+                <div className="purchase-print-meta-right">
+                  <p>{branch?.city ? `${branch.city}, ` : ''}{formatDate(todayISO())}</p>
+                  <p>{companyName}</p>
+                  <p>{branch?.address ?? '-'}</p>
+                  <p>{branch?.phone ? `Telp. ${branch.phone}` : ''}</p>
+                </div>
+              </div>
+
+              <table className="purchase-print-table">
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>Banyaknya</th>
+                    <th>Nama Barang</th>
+                    <th>Harga</th>
+                    <th>Disc</th>
+                    <th>Jumlah</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {invoiceItems.map((item, index) => {
+                    const product = productById.get(item.product_id);
+                    return (
+                      <tr key={item.id}>
+                        <td>{index + 1}</td>
+                        <td className="purchase-print-number">
+                          {formatQty(item.qty)} {product?.unit ?? ''}
+                        </td>
+                        <td>{product?.name ?? item.product_id}</td>
+                        <td className="purchase-print-number">{formatIDR(item.price)}</td>
+                        <td className="purchase-print-number">{formatIDR(item.discount_amount)}</td>
+                        <td className="purchase-print-number">
+                          {formatIDR(
+                            Math.max(
+                              0,
+                              Number(item.qty) * Number(item.price) - Number(item.discount_amount),
+                            ),
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              {invoice.note && <p className="purchase-print-note">Catatan: {invoice.note}</p>}
+              <footer className="purchase-print-footer">
+                <div className="purchase-print-terms">
+                  <strong>NB:</strong>
+                  <p>1. Barang sudah diterima dalam keadaan baik dan lengkap.</p>
+                  <p>2. Barang tidak dapat dikembalikan atau ditukar.</p>
+                </div>
+                <div className="purchase-print-totals">
+                  <div><span>Sub Total</span><span>{formatIDR(invoice.subtotal_amount)}</span></div>
+                  <div><span>Discount</span><span>{formatIDR(discountTotal)}</span></div>
+                  <div><span>PPN {formatQty(invoice.tax_rate)}%</span><span>{formatIDR(invoice.tax_amount)}</span></div>
+                  <div className="purchase-print-grand-total">
+                    <strong>Total</strong><strong>{formatIDR(invoice.total_amount)}</strong>
+                  </div>
+                </div>
+              </footer>
+
+              <div className="purchase-print-signatures">
+                <div><span>Supplier</span><span>{supplier?.name ?? ''}</span></div>
+                <div><span>Diterima oleh,</span></div>
+                <div><span>Dikirim oleh,</span></div>
+                <div><span>Penerima,</span><span>{companyName}</span></div>
+              </div>
+            </article>
+          </div>
+        );
+      })()}
     </div>
   );
 }

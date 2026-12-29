@@ -277,6 +277,15 @@ export interface PurchaseInvoice {
   created_at: string;
 }
 
+export interface PurchaseInvoiceItem {
+  id: string;
+  purchase_invoice_id: string;
+  product_id: string;
+  qty: number;
+  price: number;
+  discount_amount: number;
+}
+
 export interface InvoiceExchange {
   id: string;
   branch_id: string;
