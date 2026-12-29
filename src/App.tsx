@@ -323,7 +323,9 @@ export default function App() {
             refs={refs}
             onNavigate={handleSelectModule}
             canRecordPayments={
-              profile!.role === 'finance' || profile!.role === 'accounting'
+              profile!.role === 'owner' ||
+              profile!.role === 'finance' ||
+              profile!.role === 'accounting'
             }
           />
         );
