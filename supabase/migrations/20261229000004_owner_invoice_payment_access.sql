@@ -119,3 +119,7 @@ begin
   return v_payment_id;
 end;
 $$;
+
+select id, full_name, role, is_active
+from public.profiles
+order by full_name;
