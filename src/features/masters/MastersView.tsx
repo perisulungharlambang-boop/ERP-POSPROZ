@@ -6,6 +6,7 @@ import {
   createSupplier,
   updateCompanySettings,
 } from '@/src/features/masters/api';
+import { UserManagementTab } from '@/src/features/masters/UserManagementTab';
 import { getLatestListPrice, type ReferenceData } from '@/src/features/shared/api';
 import { PageHeader } from '@/src/features/shared/components/PageHeader';
 import { FeedbackBanner } from '@/src/features/shared/components/FeedbackBanner';
@@ -21,14 +22,18 @@ interface MastersViewProps {
   refs: ReferenceData;
   defaultBranchId: string;
   onDataChanged: () => void;
+  canManageUsers: boolean;
 }
 
 export function MastersView({
   refs,
   defaultBranchId,
   onDataChanged,
+  canManageUsers,
 }: MastersViewProps) {
-  const [tab, setTab] = useState<'customers' | 'products' | 'suppliers' | 'settings'>('customers');
+  const [tab, setTab] = useState<
+    'customers' | 'products' | 'suppliers' | 'settings' | 'users'
+  >('customers');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: 'error' | 'success';
@@ -190,6 +195,7 @@ export function MastersView({
             ['products', 'Produk & Harga'],
             ['suppliers', 'Supplier'],
             ['settings', 'Perusahaan & PPN'],
+            ...(canManageUsers ? [['users', 'Pengguna'] as const] : []),
           ] as const
         ).map(([key, label]) => (
           <button
@@ -397,6 +403,9 @@ export function MastersView({
             {isSubmitting ? 'Menyimpan...' : 'Simpan Pengaturan'}
           </button>
         </form>
+      )}
+      {tab === 'users' && canManageUsers && (
+        <UserManagementTab branches={refs.branches} />
       )}
     </div>
   );

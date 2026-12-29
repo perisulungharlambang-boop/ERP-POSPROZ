@@ -411,6 +411,7 @@ export default function App() {
             refs={refs}
             defaultBranchId={defaultBranchId}
             onDataChanged={() => void loadRefs()}
+            canManageUsers={profile!.role === 'owner'}
           />
         );
     }
