@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import {
   ASSIGNABLE_USER_ROLES,
+  deleteManagedUser,
   fetchManagedUsers,
   inviteManagedUser,
   updateManagedUser,
@@ -34,6 +35,8 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [isInviting, setIsInviting] = useState(false);
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ManagedUser | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'error' | 'success';
     message: string;
@@ -111,6 +114,25 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
       setFeedback({ type: 'error', message: extractPgError(error) });
     } finally {
       setSavingUserId(null);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget || deletingUserId) return;
+    setFeedback(null);
+    setDeletingUserId(deleteTarget.id);
+    try {
+      await deleteManagedUser(deleteTarget.id);
+      setFeedback({
+        type: 'success',
+        message: `Akun ${deleteTarget.email ?? deleteTarget.full_name} berhasil dihapus.`,
+      });
+      setDeleteTarget(null);
+      await loadUsers();
+    } catch (error) {
+      setFeedback({ type: 'error', message: extractPgError(error) });
+    } finally {
+      setDeletingUserId(null);
     }
   }
 
@@ -288,14 +310,30 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          disabled={!changed || savingUserId !== null}
-                          onClick={() => void handleSave(user)}
-                          className="h-8 rounded-md bg-teal-700 px-2.5 text-xs font-medium text-white disabled:bg-slate-300"
-                        >
-                          {savingUserId === user.id ? 'Menyimpan...' : 'Simpan'}
-                        </button>
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={!changed || savingUserId !== null || deletingUserId !== null}
+                            onClick={() => void handleSave(user)}
+                            className="h-8 rounded-md bg-teal-700 px-2.5 text-xs font-medium text-white disabled:bg-slate-300"
+                          >
+                            {savingUserId === user.id ? 'Menyimpan...' : 'Simpan'}
+                          </button>
+                          {user.role === 'owner' ? (
+                            <span className="text-[11px] text-slate-500">
+                              Owner dikelola di Supabase
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={savingUserId !== null || deletingUserId !== null}
+                              onClick={() => setDeleteTarget(user)}
+                              className="h-8 rounded-md border border-red-200 px-2.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -305,6 +343,51 @@ export function UserManagementTab({ branches }: UserManagementTabProps) {
           </div>
         </section>
       </div>
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          role="presentation"
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-user-title"
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xl"
+          >
+            <h2 id="delete-user-title" className="text-base font-semibold text-slate-900">
+              Hapus akun secara permanen?
+            </h2>
+            <p className="mt-2 text-sm text-slate-600">
+              Akun <strong>{deleteTarget.email ?? deleteTarget.full_name}</strong> akan
+              dihapus dari Supabase Auth dan profilnya. Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+              Jika profil terhubung ke riwayat audit atau transaksi, Supabase dapat menolak
+              penghapusan untuk menjaga riwayat tersebut. Akun Owner hanya dapat dihapus
+              dari Supabase.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingUserId !== null}
+                onClick={() => setDeleteTarget(null)}
+                className="h-9 rounded-lg border border-slate-300 px-4 text-xs font-medium text-slate-700 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deletingUserId !== null}
+                onClick={() => void handleDelete()}
+                className="h-9 rounded-lg bg-red-700 px-4 text-xs font-medium text-white hover:bg-red-800 disabled:bg-slate-300"
+              >
+                {deletingUserId ? 'Menghapus...' : 'Hapus permanen'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

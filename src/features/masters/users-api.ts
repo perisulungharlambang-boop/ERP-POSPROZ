@@ -76,3 +76,7 @@ export async function updateManagedUser(input: {
   await invokeManageUsers({ action: 'update', ...input });
 }
 
+export async function deleteManagedUser(userId: string): Promise<void> {
+  await invokeManageUsers({ action: 'delete', user_id: userId });
+}
+

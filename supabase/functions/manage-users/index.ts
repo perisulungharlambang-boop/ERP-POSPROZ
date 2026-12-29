@@ -262,5 +262,38 @@ Deno.serve(async (request: Request) => {
     return respond({ user_id: userId });
   }
 
+  if (body.action === 'delete') {
+    const userId = typeof body.user_id === 'string' ? body.user_id : '';
+    if (!isUuid(userId)) {
+      return respond({ error: 'ID pengguna tidak valid.' }, 400);
+    }
+    if (userId === authData.user.id) {
+      return respond({ error: 'Owner tidak dapat menghapus akunnya sendiri dari aplikasi.' }, 409);
+    }
+
+    const { data: target, error: targetError } = await adminClient
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .maybeSingle();
+    if (targetError) {
+      return respond({ error: `Gagal memeriksa pengguna: ${targetError.message}` }, 500);
+    }
+    if (!target) return respond({ error: 'Profil pengguna tidak ditemukan.' }, 404);
+    if (target.role === 'owner') {
+      return respond({
+        error: 'Akun Owner hanya dapat dihapus langsung melalui Supabase.',
+      }, 409);
+    }
+
+    const { error: deleteError } = await adminClient.auth.admin.deleteUser(userId);
+    if (deleteError) {
+      return respond({
+        error: `Akun gagal dihapus oleh Supabase. Jika profil terkait riwayat audit/transaksi, pertahankan profil dan nonaktifkan aksesnya. Detail: ${deleteError.message}`,
+      }, 409);
+    }
+    return respond({ user_id: userId });
+  }
+
   return respond({ error: 'Aksi pengelolaan pengguna tidak dikenal.' }, 400);
 });
