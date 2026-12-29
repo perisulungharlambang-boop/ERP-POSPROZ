@@ -18,6 +18,7 @@ import {
   AccessDeniedView,
   AccountInactiveScreen,
   LoginScreen,
+  PasswordRecoveryScreen,
   SupabaseConfigScreen,
 } from '@/src/features/auth/AuthScreens';
 import { fetchReferenceData, type ReferenceData } from '@/src/features/shared/api';
@@ -62,6 +63,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(() => getActiveSupabaseConfig() !== null);
   const [userId, setUserId] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string | undefined>(undefined);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
@@ -74,6 +76,7 @@ export default function App() {
   const resetAuthState = useCallback(() => {
     setUserId(null);
     setUserEmail(undefined);
+    setIsPasswordRecovery(false);
     setProfile(null);
     setProfileError(null);
     setRefs(null);
@@ -135,14 +138,16 @@ export default function App() {
       setAuthLoading(false);
       return;
     }
-    void loadSessionAndProfile();
-
     const supabase = getSupabase();
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       if (!session) {
         resetAuthState();
       }
     });
+    void loadSessionAndProfile();
 
     const onHashChange = () => {
       const next = readHashModule();
@@ -206,6 +211,17 @@ export default function App() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-600">
         Memeriksa sesi operasional...
       </div>
+    );
+  }
+
+  if (isPasswordRecovery) {
+    return (
+      <PasswordRecoveryScreen
+        onCompleted={() => {
+          setIsPasswordRecovery(false);
+          void loadSessionAndProfile();
+        }}
+      />
     );
   }
 

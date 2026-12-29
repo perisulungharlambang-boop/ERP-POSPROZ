@@ -11,6 +11,20 @@ export async function signInWithEmail(email: string, password: string) {
   return data;
 }
 
+export async function sendPasswordResetEmail(email: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: window.location.origin,
+  });
+  if (error) throw error;
+}
+
+export async function updatePassword(password: string): Promise<void> {
+  const supabase = getSupabase();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+}
+
 export async function signOut() {
   const supabase = getSupabase();
   const { error } = await supabase.auth.signOut();

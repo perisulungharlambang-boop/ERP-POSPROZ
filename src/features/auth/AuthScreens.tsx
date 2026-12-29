@@ -11,7 +11,11 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react';
-import { signInWithEmail } from '@/src/features/auth/api';
+import {
+  sendPasswordResetEmail,
+  signInWithEmail,
+  updatePassword,
+} from '@/src/features/auth/api';
 import { extractPgError } from '@/src/lib/format';
 import {
   getSupabaseHostLabel,
@@ -244,7 +248,9 @@ export function LoginScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [isSendingReset, setIsSendingReset] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -258,6 +264,28 @@ export function LoginScreen({
       setErrorMsg(extractPgError(err));
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  async function handlePasswordReset() {
+    if (isLoading || isSendingReset) return;
+    setErrorMsg(null);
+    setResetNotice(null);
+    if (!email.trim()) {
+      setErrorMsg('Masukkan email akun Anda terlebih dahulu.');
+      return;
+    }
+
+    setIsSendingReset(true);
+    try {
+      await sendPasswordResetEmail(email);
+      setResetNotice(
+        'Jika email terdaftar, tautan untuk mengatur ulang password akan dikirim. Periksa juga folder spam.',
+      );
+    } catch (err) {
+      setErrorMsg(extractPgError(err));
+    } finally {
+      setIsSendingReset(false);
     }
   }
 
@@ -310,6 +338,16 @@ export function LoginScreen({
               onChange={(e) => setPassword(e.target.value)}
               className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-teal-700"
             />
+            <div className="mt-1.5 text-right">
+              <button
+                type="button"
+                disabled={isLoading || isSendingReset}
+                onClick={() => void handlePasswordReset()}
+                className="text-xs font-medium text-teal-700 hover:underline disabled:opacity-50"
+              >
+                {isSendingReset ? 'Mengirim tautan...' : 'Lupa password?'}
+              </button>
+            </div>
           </div>
 
           {errorMsg && (
@@ -321,9 +359,18 @@ export function LoginScreen({
             </div>
           )}
 
+          {resetNotice && (
+            <div
+              role="status"
+              className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900"
+            >
+              {resetNotice}
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || isSendingReset}
             className="w-full h-10 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
           >
             {isLoading ? (
@@ -350,6 +397,105 @@ export function LoginScreen({
             <span>Ubah Supabase</span>
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+interface PasswordRecoveryScreenProps {
+  onCompleted: () => void;
+}
+
+export function PasswordRecoveryScreen({
+  onCompleted,
+}: PasswordRecoveryScreenProps) {
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (isSaving) return;
+    setErrorMsg(null);
+    if (password !== confirmPassword) {
+      setErrorMsg('Konfirmasi password tidak sama.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await updatePassword(password);
+      onCompleted();
+    } catch (err) {
+      setErrorMsg(extractPgError(err));
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-xl p-8">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+          Buat password baru
+        </h1>
+        <p className="text-sm text-slate-500 mt-1 mb-6">
+          Atur password baru untuk akun operasional Anda.
+        </p>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="new-password"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Password baru
+            </label>
+            <input
+              id="new-password"
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-teal-700"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="confirm-new-password"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Ulangi password baru
+            </label>
+            <input
+              id="confirm-new-password"
+              type="password"
+              required
+              minLength={6}
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="w-full h-10 px-3 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:border-teal-700"
+            />
+          </div>
+          {errorMsg && (
+            <div
+              role="alert"
+              className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 break-words"
+            >
+              {errorMsg}
+            </div>
+          )}
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="w-full h-10 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white text-sm font-medium"
+          >
+            {isSaving ? 'Menyimpan...' : 'Simpan password baru'}
+          </button>
+        </form>
       </div>
     </div>
   );
