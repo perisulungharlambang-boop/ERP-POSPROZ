@@ -22,7 +22,9 @@ import {
 } from '@/src/features/auth/AuthScreens';
 import { fetchReferenceData, type ReferenceData } from '@/src/features/shared/api';
 import { AppShell } from '@/src/components/AppShell';
-import { DashboardView } from '@/src/features/dashboard/DashboardView';
+import { DepartmentDashboardView } from '@/src/features/dashboard/DepartmentDashboardView';
+import { DepartmentReportsView } from '@/src/features/reports/DepartmentReportsView';
+import { ReceivingView } from '@/src/features/receiving/ReceivingView';
 import { CreditSaleView } from '@/src/features/credit-sale/CreditSaleView';
 import { DeliveryOrderView } from '@/src/features/delivery-order/DeliveryOrderView';
 import { CashSaleView } from '@/src/features/cash-sale/CashSaleView';
@@ -37,6 +39,10 @@ import { InventoryView } from '@/src/features/inventory/InventoryView';
 import { CatalogView } from '@/src/features/catalog/CatalogView';
 import { LedgerView } from '@/src/features/ledger/LedgerView';
 import { MastersView } from '@/src/features/masters/MastersView';
+import { InvoiceReviewView } from '@/src/features/accounting/InvoiceReviewView';
+import { LeadershipReportView } from '@/src/features/accounting/LeadershipReportView';
+import { DailyCashView } from '@/src/features/accounting/DailyCashView';
+import { ReceivablesView } from '@/src/features/accounting/ReceivablesView';
 import { extractPgError } from '@/src/lib/format';
 import type { Profile } from '@/src/types/database';
 
@@ -110,17 +116,19 @@ export default function App() {
 
   const loadRefs = useCallback(async () => {
     if (!getActiveSupabaseConfig()) return;
+    const role = profile?.role;
+    if (!role) return;
     setRefsLoading(true);
     setRefsError(null);
     try {
-      const data = await fetchReferenceData();
+      const data = await fetchReferenceData(role);
       setRefs(data);
     } catch (err) {
       setRefsError(extractPgError(err));
     } finally {
       setRefsLoading(false);
     }
-  }, []);
+  }, [profile?.role]);
 
   useEffect(() => {
     if (!activeConfig) {
@@ -256,7 +264,8 @@ export default function App() {
     switch (activeModule) {
       case 'dashboard':
         return (
-          <DashboardView
+          <DepartmentDashboardView
+            role={profile!.role}
             refs={refs}
             onNavigate={handleSelectModule}
             allowedModules={allowedModules}
@@ -292,6 +301,33 @@ export default function App() {
             onDataChanged={() => void loadRefs()}
           />
         );
+      case 'receivables':
+        return (
+          <ReceivablesView
+            refs={refs}
+            onNavigate={handleSelectModule}
+            canRecordPayments={
+              profile!.role === 'finance' || profile!.role === 'accounting'
+            }
+          />
+        );
+      case 'invoice-review':
+        return <InvoiceReviewView refs={refs} />;
+      case 'leadership-report':
+        return <LeadershipReportView />;
+      case 'admin-reports':
+      case 'warehouse-reports':
+      case 'accounting-reports':
+        return (
+          <DepartmentReportsView
+            moduleId={activeModule}
+            refs={refs}
+          />
+        );
+      case 'receiving':
+        return <ReceivingView refs={refs} />;
+      case 'daily-cash':
+        return <DailyCashView />;
       case 'payments-in':
         return (
           <PaymentsInView

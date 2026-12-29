@@ -10,6 +10,7 @@ import type {
   CustomerCredit,
   CompanySettings,
 } from '@/src/types/database';
+import type { UserRole } from '@/src/types/database';
 
 export interface ReferenceData {
   branches: Branch[];
@@ -23,8 +24,9 @@ export interface ReferenceData {
   settings: CompanySettings | null;
 }
 
-export async function fetchReferenceData(): Promise<ReferenceData> {
+export async function fetchReferenceData(role: UserRole): Promise<ReferenceData> {
   const supabase = getSupabase();
+  const isWarehouse = role === 'gudang' || role === 'warehouse';
   const [
     branchesRes,
     warehousesRes,
@@ -38,14 +40,29 @@ export async function fetchReferenceData(): Promise<ReferenceData> {
   ] = await Promise.all([
     supabase.from('branches').select('*').order('code'),
     supabase.from('warehouses').select('*').order('code'),
-    supabase.from('products').select('*').order('sku'),
     supabase
-      .from('product_prices')
-      .select('*')
-      .order('effective_from', { ascending: false }),
+      .from('products')
+      .select(
+        isWarehouse
+          ? 'id, category_id, sku, barcode, name, unit, pack_unit, pack_qty, is_taxable, is_active'
+          : '*',
+      )
+      .order('sku'),
+    isWarehouse
+      ? Promise.resolve({ data: [] as ProductPrice[], error: null })
+      : supabase
+          .from('product_prices')
+          .select('*')
+          .order('effective_from', { ascending: false }),
     supabase.from('customers').select('*').order('code'),
     supabase.from('suppliers').select('*').order('code'),
-    supabase.from('stock_balances').select('*'),
+    supabase
+      .from('stock_balances')
+      .select(
+        isWarehouse
+          ? 'warehouse_id, product_id, condition, qty_on_hand, qty_reserved, updated_at'
+          : '*',
+      ),
     supabase
       .from('customer_credits')
       .select('*')
@@ -70,11 +87,11 @@ export async function fetchReferenceData(): Promise<ReferenceData> {
   return {
     branches: (branchesRes.data ?? []) as Branch[],
     warehouses: (warehousesRes.data ?? []) as Warehouse[],
-    products: (productsRes.data ?? []) as Product[],
+    products: (productsRes.data ?? []) as unknown as Product[],
     productPrices: (pricesRes.data ?? []) as ProductPrice[],
     customers: (customersRes.data ?? []) as Customer[],
     suppliers: (suppliersRes.data ?? []) as Supplier[],
-    stockBalances: (stockRes.data ?? []) as StockBalance[],
+    stockBalances: (stockRes.data ?? []) as unknown as StockBalance[],
     customerCredits: (creditsRes.data ?? []) as CustomerCredit[],
     settings: (settingsRes.data as CompanySettings | null) ?? null,
   };

@@ -1,6 +1,8 @@
 export type UserRole =
   | 'owner'
   | 'admin'
+  | 'accounting'
+  | 'gudang'
   | 'finance'
   | 'warehouse'
   | 'sales'
@@ -101,7 +103,7 @@ export interface Product {
   unit: string;
   pack_unit: string | null;
   pack_qty: number | null;
-  purchase_price: number;
+  purchase_price?: number;
   is_taxable: boolean;
   is_active: boolean;
 }
@@ -153,7 +155,7 @@ export interface StockBalance {
   condition: StockCondition;
   qty_on_hand: number;
   qty_reserved: number;
-  avg_cost: number;
+  avg_cost?: number;
   updated_at: string;
 }
 
@@ -192,6 +194,7 @@ export interface SalesInvoice {
   white_copy_status: WhiteCopyStatus;
   status: DocumentStatus;
   note: string | null;
+  created_by?: string | null;
   created_at: string;
 }
 

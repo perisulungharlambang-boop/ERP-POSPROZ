@@ -77,8 +77,8 @@ export function PaymentsInView({ refs, onDataChanged }: PaymentsInViewProps) {
   return (
     <div>
       <PageHeader
-        title="Verifikasi Pembayaran Masuk"
-        subtitle="Verifikasi pengajuan pembayaran collector melalui RPC verify_payment_in. Total alokasi wajib persis nominal pembayaran."
+        title="Catat Pembayaran"
+        subtitle="Periksa pembayaran yang diajukan melalui Penagihan, lalu verifikasi dan catat melalui RPC. Alokasi terverifikasi memperbarui piutang dan jurnal."
         actions={
           <button
             type="button"
@@ -202,7 +202,7 @@ export function PaymentsInView({ refs, onDataChanged }: PaymentsInViewProps) {
                           onClick={() => void handleVerify(p)}
                           className="h-8 px-3 rounded-md bg-teal-700 hover:bg-teal-800 disabled:bg-slate-300 text-white text-xs font-medium"
                         >
-                          {verifyingId === p.id ? 'Memverifikasi...' : 'Verifikasi'}
+                          {verifyingId === p.id ? 'Mencatat...' : 'Verifikasi & Catat'}
                         </button>
                       )}
                     </td>

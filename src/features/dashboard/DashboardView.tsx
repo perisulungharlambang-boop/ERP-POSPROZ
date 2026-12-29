@@ -4,6 +4,10 @@ import {
   fetchDashboardSummary,
   type DashboardSummary,
 } from '@/src/features/dashboard/api';
+import {
+  fetchTodayInvoiceReviewQueue,
+  type InvoiceReviewRow,
+} from '@/src/features/accounting/api';
 import type { ReferenceData } from '@/src/features/shared/api';
 import { PageHeader } from '@/src/features/shared/components/PageHeader';
 import { FeedbackBanner } from '@/src/features/shared/components/FeedbackBanner';
@@ -34,6 +38,11 @@ export function DashboardView({
   allowedModules,
 }: DashboardViewProps) {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [reviewQueue, setReviewQueue] = useState<InvoiceReviewRow[]>([]);
+  const [reviewLoading, setReviewLoading] = useState(
+    () => allowedModules.includes('invoice-review'),
+  );
+  const [reviewError, setReviewError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -50,8 +59,25 @@ export function DashboardView({
     }
   }
 
+  async function loadReviewQueue() {
+    if (!allowedModules.includes('invoice-review')) return;
+    setReviewLoading(true);
+    setReviewError(null);
+    try {
+      setReviewQueue(await fetchTodayInvoiceReviewQueue());
+    } catch (err) {
+      setReviewError(extractPgError(err));
+    } finally {
+      setReviewLoading(false);
+    }
+  }
+
   useEffect(() => {
     void load();
+  }, []);
+
+  useEffect(() => {
+    void loadReviewQueue();
   }, []);
 
   const customerMap = new Map(refs.customers.map((c) => [c.id, c.name]));
@@ -59,12 +85,17 @@ export function DashboardView({
   return (
     <div>
       <PageHeader
-        title="Ringkasan Operasional"
-        subtitle="Pantau saldo piutang, hutang supplier, surat jalan menunggu kirim, serta verifikasi pembayaran langsung dari database."
+        title={allowedModules.includes('invoice-review') ? 'Dashboard Accounting' : 'Ringkasan Operasional'}
+        subtitle={allowedModules.includes('invoice-review')
+          ? 'Antrean invoice hari ini yang memerlukan pemeriksaan accounting.'
+          : 'Pantau saldo piutang, hutang supplier, surat jalan menunggu kirim, serta verifikasi pembayaran langsung dari database.'}
         actions={
           <button
             type="button"
-            onClick={() => void load()}
+            onClick={() => {
+              void load();
+              void loadReviewQueue();
+            }}
             disabled={isLoading}
             className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 disabled:opacity-50"
           >
@@ -140,6 +171,42 @@ export function DashboardView({
           </div>
         </div>
       </div>
+
+      {allowedModules.includes('invoice-review') && (
+        <section className="bg-white border border-slate-200 rounded-xl overflow-hidden mb-8">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Invoice Belum Dikoreksi</h2>
+              <p className="mt-1 text-xs text-slate-500">Antrean pemeriksaan invoice hari ini</p>
+            </div>
+            <button type="button" onClick={() => onNavigate('invoice-review')} className="text-xs font-medium text-teal-700 hover:underline whitespace-nowrap">
+              Buka antrean ({reviewLoading ? '...' : reviewQueue.length})
+            </button>
+          </div>
+          {reviewError ? (
+            <div className="p-4 text-xs text-red-700">{reviewError}</div>
+          ) : reviewLoading ? (
+            <div className="p-5 text-sm text-slate-500">Memuat antrean invoice...</div>
+          ) : reviewQueue.length === 0 ? (
+            <div className="p-5 text-sm text-slate-500">Tidak ada invoice yang menunggu koreksi hari ini.</div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {reviewQueue.slice(0, 6).map(({ invoice, attention }) => (
+                <button key={invoice.id} type="button" onClick={() => onNavigate('invoice-review')} className="w-full px-5 py-3 text-left hover:bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span>
+                    <span className="font-mono text-xs font-medium text-slate-900">{invoice.invoice_number}</span>
+                    <span className="ml-2 text-xs text-slate-600">{customerMap.get(invoice.customer_id) ?? '-'}</span>
+                  </span>
+                  <span className="text-xs text-amber-800">{attention.length ? attention.join(' · ') : 'Perlu diperiksa'}</span>
+                </button>
+              ))}
+              {reviewQueue.length > 6 && (
+                <div className="px-5 py-3 text-xs text-slate-500">+{reviewQueue.length - 6} invoice lainnya</div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Recent Invoices */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">

@@ -144,7 +144,7 @@ export function CollectorView({
 
       setFeedback({
         type: 'success',
-        message: `Pengajuan pembayaran ${paymentNumber} tersimpan dengan status pending_verification dan menunggu verifikasi finance.`,
+        message: `Pengajuan pembayaran ${paymentNumber} tersimpan dengan status pending_verification dan menunggu verifikasi Accounting/Admin.`,
       });
       setAmount('');
       setAllocMap({});

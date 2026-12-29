@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import {
   fetchSalesInvoices,
+  recordSalesInvoicePrint,
   submitVoidSalesInvoice,
 } from '@/src/features/sales-invoices/api';
 import type { ReferenceData } from '@/src/features/shared/api';
@@ -32,6 +33,7 @@ export function SalesInvoicesView({
   const [voidReason, setVoidReason] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [printingInvoiceId, setPrintingInvoiceId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: 'error' | 'success';
     message: string;
@@ -90,6 +92,25 @@ export function SalesInvoicesView({
       }
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleMarkPrinted(invoice: SalesInvoice) {
+    if (printingInvoiceId) return;
+    setFeedback(null);
+    setPrintingInvoiceId(invoice.id);
+    try {
+      await recordSalesInvoicePrint(invoice.id);
+      setFeedback({
+        type: 'success',
+        message: `Invoice ${invoice.invoice_number} ditandai sudah dicetak.`,
+      });
+      await load();
+      onDataChanged();
+    } catch (err) {
+      setFeedback({ type: 'error', message: extractPgError(err) });
+    } finally {
+      setPrintingInvoiceId(null);
     }
   }
 
@@ -178,7 +199,13 @@ export function SalesInvoicesView({
                   </td>
                 </tr>
               ) : (
-                filtered.map((inv) => (
+                filtered.map((inv) => {
+                  const displayStatus =
+                    ['posted', 'completed'].includes(inv.status) &&
+                    invoiceRemaining(inv) === 0
+                      ? 'Lunas'
+                      : inv.status;
+                  return (
                   <tr key={inv.id} className="hover:bg-slate-50/70">
                     <td className="py-2.5 px-4 font-mono text-xs text-slate-900 whitespace-nowrap">
                       {inv.invoice_number}
@@ -194,14 +221,14 @@ export function SalesInvoicesView({
                     </td>
                     <td
                       className={`py-2.5 px-4 text-xs font-medium ${
-                        inv.status === 'void'
+                        displayStatus === 'void'
                           ? 'text-red-700'
-                          : inv.status === 'draft'
+                          : displayStatus === 'draft'
                             ? 'text-amber-700'
                             : 'text-emerald-700'
                       }`}
                     >
-                      {inv.status}
+                      {displayStatus}
                     </td>
                     <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums">
                       {formatIDR(inv.total_amount)}
@@ -217,6 +244,16 @@ export function SalesInvoicesView({
                       {formatIDR(invoiceRemaining(inv))}
                     </td>
                     <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                      {inv.status === 'draft' && (
+                        <button
+                          type="button"
+                          disabled={printingInvoiceId !== null}
+                          onClick={() => void handleMarkPrinted(inv)}
+                          className="mr-3 text-xs font-medium text-teal-700 hover:underline disabled:opacity-50"
+                        >
+                          Tandai dicetak
+                        </button>
+                      )}
                       {inv.status !== 'void' && (
                         <button
                           type="button"
@@ -231,7 +268,8 @@ export function SalesInvoicesView({
                       )}
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
