@@ -33,11 +33,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-#purchase-print-root {
+#purchase-print-root,
+#sales-print-root {
   display: none;
 }
 
-@page purchaseReceipt {
+@page invoiceReceipt {
   size: A4 landscape;
   margin: 12mm;
 }
@@ -53,10 +54,13 @@
   }
 
   #purchase-print-root,
-  #purchase-print-root * {
+  #sales-print-root,
+  #purchase-print-root *,
+  #sales-print-root * {
     visibility: visible !important;
   }
 
+  #sales-print-root,
   #purchase-print-root {
     display: block !important;
     position: fixed;
@@ -66,109 +70,109 @@
     font-family: Arial, sans-serif;
   }
 
-  .purchase-print-sheet {
-    page: purchaseReceipt;
+  .invoice-print-sheet {
+    page: invoiceReceipt;
     width: 100%;
     font-size: 10pt;
   }
 
-  .purchase-print-header,
-  .purchase-print-meta,
-  .purchase-print-footer {
+  .invoice-print-header,
+  .invoice-print-meta,
+  .invoice-print-footer {
     display: flex;
     justify-content: space-between;
     gap: 24px;
   }
 
-  .purchase-print-header {
+  .invoice-print-header {
     min-height: 100px;
     align-items: flex-start;
   }
 
-  .purchase-print-header h1 {
+  .invoice-print-header h1 {
     margin: 0 0 5px;
     font-size: 16pt;
     font-weight: 700;
   }
 
-  .purchase-print-header p,
-  .purchase-print-meta p {
+  .invoice-print-header p,
+  .invoice-print-meta p {
     margin: 2px 0;
   }
 
-  .purchase-print-recipient,
-  .purchase-print-meta-right {
+  .invoice-print-recipient,
+  .invoice-print-meta-right {
     width: 38%;
   }
 
-  .purchase-print-recipient {
+  .invoice-print-recipient {
     font-weight: 700;
   }
 
-  .purchase-print-meta {
+  .invoice-print-meta {
     margin: 5px 0 10px;
     padding-bottom: 5px;
     border-bottom: 1px solid #222;
   }
 
-  .purchase-print-meta-right {
+  .invoice-print-meta-right {
     text-align: left;
   }
 
-  .purchase-print-table {
+  .invoice-print-table {
     width: 100%;
     border-collapse: collapse;
   }
 
-  .purchase-print-table th,
-  .purchase-print-table td {
+  .invoice-print-table th,
+  .invoice-print-table td {
     padding: 6px 8px;
     border-bottom: 1px solid #777;
     text-align: left;
   }
 
-  .purchase-print-table thead th {
+  .invoice-print-table thead th {
     border-top: 1px solid #222;
     border-bottom: 2px solid #222;
     text-transform: uppercase;
   }
 
-  .purchase-print-table .purchase-print-number {
+  .invoice-print-table .invoice-print-number {
     text-align: right;
     white-space: nowrap;
   }
 
-  .purchase-print-note {
+  .invoice-print-note {
     margin-top: 16px;
   }
 
-  .purchase-print-footer {
+  .invoice-print-footer {
     align-items: flex-end;
     margin-top: 40px;
   }
 
-  .purchase-print-terms p {
+  .invoice-print-terms p {
     margin: 4px 0 0;
   }
 
-  .purchase-print-totals {
+  .invoice-print-totals {
     width: 34%;
   }
 
-  .purchase-print-totals > div {
+  .invoice-print-totals > div {
     display: flex;
     justify-content: space-between;
     padding: 4px 0;
   }
 
-  .purchase-print-grand-total {
+  .invoice-print-grand-total {
     margin-top: 3px;
     padding-top: 6px !important;
     border-top: 1px solid #222;
     border-bottom: 2px double #222;
   }
 
-  .purchase-print-signatures {
+  .invoice-print-signatures {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 16px;
@@ -176,7 +180,7 @@
     text-align: center;
   }
 
-  .purchase-print-signatures > div {
+  .invoice-print-signatures > div {
     display: flex;
     min-height: 95px;
     flex-direction: column;

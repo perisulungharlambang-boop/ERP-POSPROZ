@@ -136,7 +136,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'purchases',
     label: 'Pembelian',
     group: 'Pembelian & Retur',
-    roles: ['owner', 'admin'],
+    roles: ['owner', 'admin', 'accounting'],
   },
   {
     id: 'payments-out',

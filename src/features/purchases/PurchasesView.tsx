@@ -31,12 +31,16 @@ interface PurchasesViewProps {
   refs: ReferenceData;
   defaultBranchId: string;
   onDataChanged: () => void;
+  canPostPurchases: boolean;
+  canPrintPurchaseInvoices: boolean;
 }
 
 export function PurchasesView({
   refs,
   defaultBranchId,
   onDataChanged,
+  canPostPurchases,
+  canPrintPurchaseInvoices,
 }: PurchasesViewProps) {
   const [branchId, setBranchId] = useState(defaultBranchId);
   const [warehouseId, setWarehouseId] = useState('');
@@ -84,7 +88,7 @@ export function PurchasesView({
 
   useEffect(() => {
     void loadList();
-    void handleGenNumber();
+    if (canPostPurchases) void handleGenNumber();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -173,7 +177,11 @@ export function PurchasesView({
       <div>
         <PageHeader
           title="Pembelian & Faktur Supplier"
-          subtitle="Mencatat penerimaan barang masuk, pembaruan avg_cost tertimbang, serta jurnal hutang melalui RPC post_purchase_invoice."
+          subtitle={
+            canPostPurchases
+              ? 'Mencatat penerimaan barang masuk, pembaruan avg_cost tertimbang, serta jurnal hutang melalui RPC post_purchase_invoice.'
+              : 'Riwayat faktur supplier untuk Accounting, termasuk cetak bon faktur pembelian.'
+          }
         />
 
         {feedback && (
@@ -186,7 +194,7 @@ export function PurchasesView({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        {canPostPurchases && <form onSubmit={handleSubmit} className="space-y-5">
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
@@ -285,7 +293,7 @@ export function PurchasesView({
               {isSubmitting ? 'Memposting...' : 'Posting Faktur Pembelian'}
             </button>
           </div>
-        </form>
+        </form>}
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -310,13 +318,15 @@ export function PurchasesView({
                 <th className="py-2.5 px-4 text-right">Total</th>
                 <th className="py-2.5 px-4 text-right">Terbayar</th>
                 <th className="py-2.5 px-4 text-right">Sisa Hutang</th>
-                <th className="py-2.5 px-4 text-right">Aksi</th>
+                {canPrintPurchaseInvoices && (
+                  <th className="py-2.5 px-4 text-right">Aksi</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {list.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-sm text-slate-500">
+                  <td colSpan={canPrintPurchaseInvoices ? 7 : 6} className="py-10 text-center text-sm text-slate-500">
                     Belum ada faktur pembelian tercatat.
                   </td>
                 </tr>
@@ -329,7 +339,7 @@ export function PurchasesView({
                     <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums">{formatIDR(inv.total_amount)}</td>
                     <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums text-slate-600">{formatIDR(inv.paid_amount)}</td>
                     <td className="py-2.5 px-4 text-right font-mono text-xs tabular-nums font-medium">{formatIDR(purchaseRemaining(inv))}</td>
-                    <td className="py-2.5 px-4 text-right">
+                    {canPrintPurchaseInvoices && <td className="py-2.5 px-4 text-right">
                       <button
                         type="button"
                         disabled={printingInvoiceId !== null}
@@ -339,7 +349,7 @@ export function PurchasesView({
                         <Printer className="h-3.5 w-3.5" />
                         {printingInvoiceId === inv.id ? 'Menyiapkan...' : 'Cetak bon'}
                       </button>
-                    </td>
+                    </td>}
                   </tr>
                 ))
               )}
@@ -359,26 +369,26 @@ export function PurchasesView({
         );
         return (
           <div id="purchase-print-root" aria-hidden="true">
-            <article className="purchase-print-sheet">
-              <header className="purchase-print-header">
+            <article className="invoice-print-sheet">
+              <header className="invoice-print-header">
                 <section>
                   <h1>{supplier?.name ?? 'Supplier'}</h1>
                   {supplier?.address && <p>{supplier.address}</p>}
                   <p>{[supplier?.city, supplier?.phone].filter(Boolean).join(' · ') || '-'}</p>
                 </section>
-                <section className="purchase-print-recipient">
+                <section className="invoice-print-recipient">
                   <p>{companyName}</p>
                   <p>{branch?.address ?? '-'}</p>
                   <p>{[branch?.city, branch?.phone].filter(Boolean).join(' · ') || '-'}</p>
                 </section>
               </header>
 
-              <div className="purchase-print-meta">
+              <div className="invoice-print-meta">
                 <div>
                   <p>Jatuh Tempo: {formatDate(invoice.due_date)}</p>
                   <p>Faktur Pembelian: {invoice.invoice_number}</p>
                 </div>
-                <div className="purchase-print-meta-right">
+                <div className="invoice-print-meta-right">
                   <p>{branch?.city ? `${branch.city}, ` : ''}{formatDate(todayISO())}</p>
                   <p>{companyName}</p>
                   <p>{branch?.address ?? '-'}</p>
@@ -386,7 +396,7 @@ export function PurchasesView({
                 </div>
               </div>
 
-              <table className="purchase-print-table">
+              <table className="invoice-print-table">
                 <thead>
                   <tr>
                     <th>No</th>
@@ -403,13 +413,13 @@ export function PurchasesView({
                     return (
                       <tr key={item.id}>
                         <td>{index + 1}</td>
-                        <td className="purchase-print-number">
+                        <td className="invoice-print-number">
                           {formatQty(item.qty)} {product?.unit ?? ''}
                         </td>
                         <td>{product?.name ?? item.product_id}</td>
-                        <td className="purchase-print-number">{formatIDR(item.price)}</td>
-                        <td className="purchase-print-number">{formatIDR(item.discount_amount)}</td>
-                        <td className="purchase-print-number">
+                        <td className="invoice-print-number">{formatIDR(item.price)}</td>
+                        <td className="invoice-print-number">{formatIDR(item.discount_amount)}</td>
+                        <td className="invoice-print-number">
                           {formatIDR(
                             Math.max(
                               0,
@@ -423,24 +433,24 @@ export function PurchasesView({
                 </tbody>
               </table>
 
-              {invoice.note && <p className="purchase-print-note">Catatan: {invoice.note}</p>}
-              <footer className="purchase-print-footer">
-                <div className="purchase-print-terms">
+              {invoice.note && <p className="invoice-print-note">Catatan: {invoice.note}</p>}
+              <footer className="invoice-print-footer">
+                <div className="invoice-print-terms">
                   <strong>NB:</strong>
                   <p>1. Barang sudah diterima dalam keadaan baik dan lengkap.</p>
                   <p>2. Barang tidak dapat dikembalikan atau ditukar.</p>
                 </div>
-                <div className="purchase-print-totals">
+                <div className="invoice-print-totals">
                   <div><span>Sub Total</span><span>{formatIDR(invoice.subtotal_amount)}</span></div>
                   <div><span>Discount</span><span>{formatIDR(discountTotal)}</span></div>
                   <div><span>PPN {formatQty(invoice.tax_rate)}%</span><span>{formatIDR(invoice.tax_amount)}</span></div>
-                  <div className="purchase-print-grand-total">
+                  <div className="invoice-print-grand-total">
                     <strong>Total</strong><strong>{formatIDR(invoice.total_amount)}</strong>
                   </div>
                 </div>
               </footer>
 
-              <div className="purchase-print-signatures">
+              <div className="invoice-print-signatures">
                 <div><span>Supplier</span><span>{supplier?.name ?? ''}</span></div>
                 <div><span>Diterima oleh,</span></div>
                 <div><span>Dikirim oleh,</span></div>

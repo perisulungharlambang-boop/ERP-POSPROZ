@@ -367,6 +367,14 @@ export default function App() {
             refs={refs}
             defaultBranchId={defaultBranchId}
             onDataChanged={() => void loadRefs()}
+            canPostPurchases={
+              profile!.role === 'owner' || profile!.role === 'admin'
+            }
+            canPrintPurchaseInvoices={
+              profile!.role === 'owner' ||
+              profile!.role === 'accounting' ||
+              profile!.role === 'finance'
+            }
           />
         );
       case 'payments-out':

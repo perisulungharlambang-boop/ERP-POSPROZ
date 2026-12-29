@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Printer, RefreshCw } from 'lucide-react';
 import {
   fetchSalesInvoices,
+  fetchSalesInvoiceItems,
   recordSalesInvoicePrint,
   submitVoidSalesInvoice,
 } from '@/src/features/sales-invoices/api';
 import type { ReferenceData } from '@/src/features/shared/api';
-import type { SalesInvoice } from '@/src/types/database';
+import type { SalesInvoice, SalesInvoiceItem } from '@/src/types/database';
 import { PageHeader } from '@/src/features/shared/components/PageHeader';
 import { FeedbackBanner } from '@/src/features/shared/components/FeedbackBanner';
 import {
   extractPgError,
   formatDate,
   formatIDR,
+  formatQty,
   invoiceRemaining,
+  todayISO,
 } from '@/src/lib/format';
 import { ZodError } from 'zod';
 
@@ -31,6 +34,10 @@ export function SalesInvoicesView({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [voidTarget, setVoidTarget] = useState<SalesInvoice | null>(null);
   const [voidReason, setVoidReason] = useState('');
+  const [printDocument, setPrintDocument] = useState<{
+    invoice: SalesInvoice;
+    items: SalesInvoiceItem[];
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [printingInvoiceId, setPrintingInvoiceId] = useState<string | null>(null);
@@ -38,6 +45,14 @@ export function SalesInvoicesView({
     type: 'error' | 'success';
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!printDocument) return;
+    const clearPrintDocument = () => setPrintDocument(null);
+    window.addEventListener('afterprint', clearPrintDocument);
+    window.print();
+    return () => window.removeEventListener('afterprint', clearPrintDocument);
+  }, [printDocument]);
 
   async function load() {
     setIsLoading(true);
@@ -55,6 +70,9 @@ export function SalesInvoicesView({
   }, []);
 
   const customerMap = new Map(refs.customers.map((c) => [c.id, c.name]));
+  const customerById = new Map(refs.customers.map((customer) => [customer.id, customer]));
+  const branchById = new Map(refs.branches.map((branch) => [branch.id, branch]));
+  const productById = new Map(refs.products.map((product) => [product.id, product]));
 
   const filtered = invoices.filter((inv) => {
     if (statusFilter !== 'all' && inv.status !== statusFilter) return false;
@@ -95,17 +113,21 @@ export function SalesInvoicesView({
     }
   }
 
-  async function handleMarkPrinted(invoice: SalesInvoice) {
+  async function handlePrint(invoice: SalesInvoice) {
     if (printingInvoiceId) return;
     setFeedback(null);
     setPrintingInvoiceId(invoice.id);
     try {
+      const items = await fetchSalesInvoiceItems(invoice.id);
+      if (items.length === 0) {
+        throw new Error(`Detail barang invoice ${invoice.invoice_number} tidak ditemukan.`);
+      }
       await recordSalesInvoicePrint(invoice.id);
+      setPrintDocument({ invoice, items });
       setFeedback({
         type: 'success',
-        message: `Invoice ${invoice.invoice_number} ditandai sudah dicetak.`,
+        message: `Bon invoice ${invoice.invoice_number} siap dicetak.`,
       });
-      await load();
       onDataChanged();
     } catch (err) {
       setFeedback({ type: 'error', message: extractPgError(err) });
@@ -248,10 +270,11 @@ export function SalesInvoicesView({
                         <button
                           type="button"
                           disabled={printingInvoiceId !== null}
-                          onClick={() => void handleMarkPrinted(inv)}
-                          className="mr-3 text-xs font-medium text-teal-700 hover:underline disabled:opacity-50"
+                          onClick={() => void handlePrint(inv)}
+                          className="mr-3 inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline disabled:opacity-50"
                         >
-                          Tandai dicetak
+                          <Printer className="h-3.5 w-3.5" />
+                          {printingInvoiceId === inv.id ? 'Menyiapkan...' : 'Cetak bon'}
                         </button>
                       )}
                       {inv.status !== 'void' && (
@@ -275,6 +298,118 @@ export function SalesInvoicesView({
           </table>
         </div>
       </div>
+
+      {printDocument && (() => {
+        const { invoice, items } = printDocument;
+        const customer = customerById.get(invoice.customer_id);
+        const branch = branchById.get(invoice.branch_id);
+        const companyName = refs.settings?.company_name ?? branch?.name ?? 'Perusahaan';
+        const buyerName = customer?.tax_name || customer?.name || 'Pelanggan';
+        const buyerAddress = customer?.tax_address || customer?.address;
+        const discountTotal = items.reduce(
+          (sum, item) => sum + Number(item.discount_amount),
+          0,
+        );
+        return (
+          <div id="sales-print-root" aria-hidden="true">
+            <article className="invoice-print-sheet">
+              <header className="invoice-print-header">
+                <section>
+                  <h1>{companyName}</h1>
+                  <p>{branch?.address ?? refs.settings?.address ?? '-'}</p>
+                  <p>
+                    {[branch?.city ?? refs.settings?.city, branch?.phone ?? refs.settings?.phone]
+                      .filter(Boolean)
+                      .join(' · ') || '-'}
+                  </p>
+                  {refs.settings?.npwp && <p>NPWP: {refs.settings.npwp}</p>}
+                </section>
+                <section className="invoice-print-recipient">
+                  <p>{buyerName}</p>
+                  <p>{buyerAddress ?? '-'}</p>
+                  <p>{[customer?.city, customer?.phone].filter(Boolean).join(' · ') || '-'}</p>
+                  {customer?.npwp && <p>NPWP: {customer.npwp}</p>}
+                </section>
+              </header>
+
+              <div className="invoice-print-meta">
+                <div>
+                  <p>Jatuh Tempo: {formatDate(invoice.due_date)}</p>
+                  <p>Faktur Penjualan: {invoice.invoice_number}</p>
+                  <p>Tipe: {invoice.sale_type === 'credit' ? 'Kredit' : 'Tunai'}</p>
+                </div>
+                <div className="invoice-print-meta-right">
+                  <p>{branch?.city ?? refs.settings?.city ?? ''}{(branch?.city ?? refs.settings?.city) ? ', ' : ''}{formatDate(invoice.invoice_date)}</p>
+                  <p>Kepada Yth.</p>
+                  <p>{buyerName}</p>
+                  <p>{buyerAddress ?? ''}</p>
+                </div>
+              </div>
+
+              <table className="invoice-print-table">
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>Banyaknya</th>
+                    <th>Nama Barang</th>
+                    <th>Harga</th>
+                    <th>Disc</th>
+                    <th>Jumlah</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item, index) => {
+                    const product = productById.get(item.product_id);
+                    return (
+                      <tr key={item.id}>
+                        <td>{index + 1}</td>
+                        <td className="invoice-print-number">
+                          {formatQty(item.qty)} {product?.unit ?? ''}
+                        </td>
+                        <td>{product?.name ?? item.product_id}</td>
+                        <td className="invoice-print-number">{formatIDR(item.price)}</td>
+                        <td className="invoice-print-number">{formatIDR(item.discount_amount)}</td>
+                        <td className="invoice-print-number">
+                          {formatIDR(
+                            Math.max(
+                              0,
+                              Number(item.qty) * Number(item.price) - Number(item.discount_amount),
+                            ),
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              {invoice.note && <p className="invoice-print-note">Catatan: {invoice.note}</p>}
+              <footer className="invoice-print-footer">
+                <div className="invoice-print-terms">
+                  <strong>NB:</strong>
+                  <p>1. Barang sudah diterima dalam keadaan baik dan lengkap.</p>
+                  <p>2. Mohon periksa barang dan jumlah saat diterima.</p>
+                </div>
+                <div className="invoice-print-totals">
+                  <div><span>Sub Total</span><span>{formatIDR(invoice.subtotal_amount)}</span></div>
+                  <div><span>Discount</span><span>{formatIDR(discountTotal)}</span></div>
+                  <div><span>PPN {formatQty(invoice.tax_rate)}%</span><span>{formatIDR(invoice.tax_amount)}</span></div>
+                  <div className="invoice-print-grand-total">
+                    <strong>Total</strong><strong>{formatIDR(invoice.total_amount)}</strong>
+                  </div>
+                </div>
+              </footer>
+
+              <div className="invoice-print-signatures">
+                <div><span>Penerima,</span><span>{buyerName}</span></div>
+                <div><span>Hormat Kami,</span><span>{companyName}</span></div>
+                <div><span>Dikirim oleh,</span></div>
+                <div><span>Disetujui,</span></div>
+              </div>
+            </article>
+          </div>
+        );
+      })()}
 
       {voidTarget && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
